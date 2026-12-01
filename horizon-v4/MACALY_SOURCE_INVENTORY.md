@@ -1,6 +1,6 @@
 # HORIZON V4 — Macaly source inventory
 
-Audit date: 2026-11-13  
+Audit date: 2026-12-01 (updated; prior findings are retained as historical notes)  
 Source project: Macaly `HORIZON Workspace V4`  
 Target branch: `migration/horizon-v4-vercel`  
 Target folder: `horizon-v4/`
@@ -37,7 +37,7 @@ The eight PNG/ICO PWA icons and the original `package-lock.json` have not yet be
 
 ## Existing Convex backend — preserve, do not overwrite
 
-The migration branch already contains a modified Convex backend. A comparison of 30 non-generated Convex source files found 7 identical files and 23 files that differ from Macaly's originals. The branch versions include existing migration/backend work, so they have deliberately been preserved. Do not replace them wholesale with Macaly's copies.
+The migration branch already contains a modified Convex backend. The branch versions were preserved. After restoring the 14 wrapper files, hash comparison verified 21 of the 29 original non-generated Convex source files identical to Macaly and eight substantive differences in cahier, cahier_plus, messages, notifications, posts, profiles, schema and uploads. The new shopAccess.ts is migration-only. Do not replace these files wholesale.
 
 Five generated Convex files from Macaly are absent in the target and should be generated only after the separate Preview Convex deployment is provisioned.
 
@@ -90,3 +90,14 @@ The 23 differing Convex files remain a review item. The branch's versions must b
 ### Revised readiness
 
 Still not ready to compile or deploy. The known Vercel root cause is identified, but the original lockfile and icon assets remain unavailable, the 23 backend differences have not been semantically reviewed, Macaly-specific integrations have not yet been decoupled, and no separate Preview Convex deployment has been provisioned. No Vercel settings, deployments, production branch, or Macaly project were changed by this inspection.
+
+
+## Verified update — 2026-12-01
+
+- Macaly quota reset/access was verified by read-only file and shell calls. The project was not edited.
+- All eight original PNG/ICO files match their Macaly Git blob hashes exactly. The original lockfile hash was verified, then reconciled after removal of `@macaly/bridge`.
+- The 23 backend path differences were reviewed: 14 wrapped files are restored to exact source, eight substantive backend changes are preserved, and shopAccess.ts is new.
+- Vercel `horizon-v4-preview` is isolated from `horizon-pwa`; its build path confirms `horizon-v4/`. Build and typecheck remain blocked by missing Convex generated files. Four test files / 15 tests pass.
+- The migration is not ready for independent Preview deployment until Convex authentication/codegen and frontend upload/idempotency integration are complete.
+
+See `CONVEX_BACKEND_AUDIT.md` for the hash table, semantic findings, build results and detailed next steps.

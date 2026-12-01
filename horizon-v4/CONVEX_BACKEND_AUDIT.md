@@ -57,3 +57,64 @@ A separate Vercel project `horizon-v4-preview` was created; its root directory i
 
 ## Preservation
 No changes were made to GitHub `main`, Macaly Live, or the original Vercel production project.
+
+
+## Verified update — 2026-12-01
+
+### Macaly originals and transfer
+
+Read-only Macaly file/shell access worked after the quota reset. The eight PNG/ICO files were verified against their original Macaly Git blob hashes using `git hash-object`; all match the files on this migration branch exactly:
+
+| Original file | Verified blob SHA-1 |
+|---|---|
+| `public/apple-touch-icon.png` | `86750d09291d414c2c1cc62f73b55a61d2109755` |
+| `public/favicon-16.png` | `5c23f81ffc7d7cb1082a0268422cfdd2adf6bec9` |
+| `public/favicon-32.png` | `07576e8e0091c203f1c5967b90d6feee0a4413bb` |
+| `public/favicon.ico` | `df7e7eb71a38cc40fec584b165b1b41d31c93016` |
+| `public/icon-192.png` | `64a6d54e21b13482425c3212b9b9d690a5e729d7` |
+| `public/icon-512.png` | `478ddfafc16c12162744fa1bd61654b907c15f84` |
+| `public/maskable-192.png` | `33c8c8bd942e6b9d2c861d15555195a1d875f0c9` |
+| `public/maskable-512.png` | `2a341ba50b49b94b18502510985ab037aca13250` |
+
+The original Macaly `package-lock.json` blob hash was also verified as `8330dae2274a2ac32b1c30042c1d9c0d638feea3`. After removing the frontend `@macaly/bridge` dependency, the branch lockfile was reconciled in commit `3cfaff93fa50419da7e19e735daf2c3480a28567`; its new blob is `a46c0a6fa66c75b81d8786f1a7f318abacf19a93`. The Macaly project itself was not modified.
+
+### Convex source comparison
+
+A read-only hash comparison verified 21 of the 29 original, non-generated Convex files now match Macaly exactly (including the 14 previously wrapped files restored to their embedded TypeScript source and seven other unchanged files). The eight substantive differences remain in:
+
+- `cahier.ts`
+- `cahier_plus.ts`
+- `messages.ts`
+- `notifications.ts`
+- `posts.ts`
+- `profiles.ts`
+- `schema.ts`
+- `uploads.ts`
+
+The added `shopAccess.ts` is migration-only. Its role matrix is: sellers can read, record sales/debts and create contacts; managers also have accounting/stock/product write permissions; shop administration is owner-only. Its four tests cover only this pure matrix, not database enforcement.
+
+### Frontend/backend mismatches verified
+
+- The frontend upload helper and call sites still expect `generateUploadUrl()` to return a URL string, without a purpose. The backend now requires a purpose and returns `{ uploadUrl, uploadToken }`; the frontend does not call `claimUpload`. Post, profile and message media flows are therefore incompatible.
+- Frontend Cahier calls do not pass the new `idempotencyKey` required by the backend entry mutation.
+- Notifications created by the migration backend use `readAt: 0`; unread index queries omit legacy rows whose `readAt` is undefined.
+- The upload claim flow does not bind a claim token to the storage ID from the specific upload URL; profile MIME validation also accepts missing content type.
+- Membership lookup via `.unique()` assumes there are no duplicate legacy memberships. Message query limits need corresponding UI pagination.
+- These findings are recorded for targeted fixes; no existing backend source was wholesale overwritten.
+
+### Independent build verification
+
+- Vercel project `horizon-v4-preview` is separate from `horizon-pwa`. Its staging build log confirms the app root is `horizon-v4/`; Node 24 is used.
+- A fresh isolated sandbox install added 533 packages and `npm run test:run` passed: four files, 15 tests.
+- `npx tsc --noEmit` and `npm run build` both fail because `convex/_generated/api`, `dataModel` and `server` files are absent. The build reaches Vite's module transformation, then fails resolving `@/convex/_generated/api`.
+- No independent Convex Preview deployment or credentials were verified, so codegen and schema deployment remain blocked. No generated files were fabricated.
+- The separate Vercel staging deployment remains failed. Neither `horizon-pwa` production settings nor GitHub `main` were changed.
+
+### Next actions
+
+1. Authenticate to a new independent Convex Preview and verify its URL/environment; never use Macaly Live.
+2. Generate Convex code for that Preview and verify schema/index deployment.
+3. Integrate frontend upload intent/claim and Cahier idempotency payloads.
+4. Fix the upload validation and legacy notification/member edge cases; add mutation-level tests.
+5. Replace remaining Macaly Google, App Files and assistant/LLM integrations with tested independent services.
+6. Re-run install, tests, TypeScript and build, then deploy and inspect logs only on the isolated Vercel staging project.
