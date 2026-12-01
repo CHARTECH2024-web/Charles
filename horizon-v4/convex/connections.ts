@@ -1,7 +1,232 @@
-{
-  "file": {
-    "path": "convex/connections.ts",
-    "content": "import { getAuthUserId } from \"@convex-dev/auth/server\"\nimport { v } from \"convex/values\"\nimport type { Id } from \"./_generated/dataModel\"\nimport { internal } from \"./_generated/api\"\nimport type { MutationCtx, QueryCtx } from \"./_generated/server\"\nimport { mutation, query } from \"./_generated/server\"\n\n/** Connection requests between members, with in-app notifications. */\n\nasync function requireUser(ctx: QueryCtx | MutationCtx): Promise<Id<\"users\">> {\n  const userId = await getAuthUserId(ctx)\n  if (!userId) throw new Error(\"UNAUTHENTICATED\")\n  return userId\n}\n\nasync function displayName(\n  ctx: QueryCtx | MutationCtx,\n  userId: Id<\"users\">,\n): Promise<string> {\n  const profile = await ctx.db\n    .query(\"profiles\")\n    .withIndex(\"by_user\", (q) => q.eq(\"userId\", userId))\n    .unique()\n  return profile?.displayName ?? \"Un membre HORIZON\"\n}\n\nexport const request = mutation({\n  args: {\n    handle: v.optional(v.string()),\n    toUserId: v.optional(v.id(\"users\")),\n  },\n  handler: async (ctx, args) => {\n    const userId = await requireUser(ctx)\n    let resolvedId: Id<\"users\"> | null = args.toUserId ?? null\n    if (!resolvedId) {\n      const handle = (args.handle ?? \"\").trim().toLowerCase().replace(/\\.hz$/, \"\")\n      const target = await ctx.db\n        .query(\"profiles\")\n        .withIndex(\"by_handle\", (q) => q.eq(\"handle\", handle))\n        .unique()\n      if (!target) return { ok: false as const, code: \"NO_MEMBER\" as const }\n      resolvedId = target.userId\n    }\n    const toUserId = resolvedId\n    if (toUserId === userId) return { ok: false as const, code: \"SELF\" as const }\n\n    const existing = await ctx.db\n      .query(\"connections\")\n      .withIndex(\"by_pair\", (q) =>\n        q.eq(\"fromId\", userId).eq(\"toId\", toUserId),\n      )\n      .first()\n    if (existing?.status === \"accepted\") return { ok: true as const, status: \"accepted\" as const }\n    if (existing?.status === \"pending\") return { ok: true as const, status: \"pending\" as const }\n\n    // A reverse pending request means the other member already asked: accept it.\n    const reverse = await ctx.db\n      .query(\"connections\")\n      .withIndex(\"by_pair\", (q) =>\n        q.eq(\"fromId\", toUserId).eq(\"toId\", userId),\n      )\n      .first()\n    if (reverse?.status === \"pending\") {\n      await ctx.db.patch(reverse._id, { status: \"accepted\", respondedAt: Date.now() })\n      await ctx.runMutation(internal.notifications.push, {\n        userId: toUserId,\n        kind: \"connection\",\n        title: \"Demande acceptée\",\n        body: `${await displayName(ctx, userId)} a accepté votre demande de connexion.`,\n        href: \"/connect\",\n      })\n      return { ok: true as const, status: \"accepted\" as const }\n    }\n\n    if (existing) {\n      await ctx.db.patch(existing._id, {\n        status: \"pending\",\n        createdAt: Date.now(),\n      })\n    } else {\n      await ctx.db.insert(\"connections\", {\n        fromId: userId,\n        toId: toUserId,\n        status: \"pending\",\n        createdAt: Date.now(),\n      })\n    }\n\n    await ctx.runMutation(internal.notifications.push, {\n      userId: toUserId,\n      kind: \"connection\",\n      title: \"Nouvelle demande de connexion\",\n      body: `${await displayName(ctx, userId)} souhaite se connecter avec vous.`,\n      href: \"/connect\",\n    })\n    return { ok: true as const, status: \"pending\" as const }\n  },\n})\n\nexport const respond = mutation({\n  args: {\n    connectionId: v.id(\"connections\"),\n    accept: v.boolean(),\n  },\n  handler: async (ctx, args) => {\n    const userId = await requireUser(ctx)\n    const row = await ctx.db.get(args.connectionId)\n    if (!row || row.toId !== userId) return { ok: false as const }\n    if (row.status !== \"pending\") return { ok: false as const }\n\n    await ctx.db.patch(row._id, {\n      status: args.accept ? \"accepted\" : \"declined\",\n      respondedAt: Date.now(),\n    })\n\n    await ctx.runMutation(internal.notifications.push, {\n      userId: row.fromId,\n      kind: \"connection\",\n      title: args.accept ? \"Demande acceptée\" : \"Demande refusée\",\n      body: args.accept\n        ? `${await displayName(ctx, userId)} a accepté votre demande de connexion.`\n        : `${await displayName(ctx, userId)} n'a pas accepté votre demande.`,\n      href: \"/connect\",\n    })\n    return { ok: true as const }\n  },\n})\n\n/** Requests waiting for me, requests I sent, and accepted contacts. */\nexport const list = query({\n  args: {},\n  handler: async (ctx) => {\n    const userId = await getAuthUserId(ctx)\n    if (!userId) return { incoming: [], outgoing: [], accepted: [] }\n\n    const incomingRows = await ctx.db\n      .query(\"connections\")\n      .withIndex(\"by_to\", (q) => q.eq(\"toId\", userId))\n      .collect()\n    const outgoingRows = await ctx.db\n      .query(\"connections\")\n      .withIndex(\"by_from\", (q) => q.eq(\"fromId\", userId))\n      .collect()\n\n    const pendingIncoming = incomingRows.filter((row) => row.status === \"pending\")\n    const pendingOutgoing = outgoingRows.filter((row) => row.status === \"pending\")\n    const acceptedRows = [...incomingRows, ...outgoingRows].filter(\n      (row) => row.status === \"accepted\",\n    )\n\n    const ids = new Set<Id<\"users\">>()\n    for (const row of pendingIncoming) ids.add(row.fromId)\n    for (const row of pendingOutgoing) ids.add(row.toId)\n    for (const row of acceptedRows) {\n      ids.add(row.fromId === userId ? row.toId : row.fromId)\n    }\n\n    const people = new Map<\n      Id<\"users\">,\n      { userId: Id<\"users\">; name: string; handle: string }\n    >()\n    for (const id of ids) {\n      const profile = await ctx.db\n        .query(\"profiles\")\n        .withIndex(\"by_user\", (q) => q.eq(\"userId\", id))\n        .unique()\n      people.set(id, {\n        userId: id,\n        name: profile?.displayName ?? \"Membre HORIZON\",\n        handle: profile ? `${profile.handle}.HZ` : \"\",\n      })\n    }\n\n    const pick = (id: Id<\"users\">) =>\n      people.get(id) ?? { userId: id, name: \"Membre HORIZON\", handle: \"\" }\n\n    return {\n      incoming: pendingIncoming.map((row) => ({\n        id: row._id,\n        person: pick(row.fromId),\n        createdAt: row.createdAt,\n      })),\n      outgoing: pendingOutgoing.map((row) => ({\n        id: row._id,\n        person: pick(row.toId),\n        createdAt: row.createdAt,\n      })),\n      accepted: acceptedRows.map((row) => ({\n        id: row._id,\n        person: pick(row.fromId === userId ? row.toId : row.fromId),\n      })),\n    }\n  },\n})\n\n/** State of my relations, used to label the buttons on the Connect page. */\nexport const states = query({\n  args: {},\n  handler: async (ctx) => {\n    const userId = await getAuthUserId(ctx)\n    if (!userId) return {}\n    const outgoing = await ctx.db\n      .query(\"connections\")\n      .withIndex(\"by_from\", (q) => q.eq(\"fromId\", userId))\n      .collect()\n    const incoming = await ctx.db\n      .query(\"connections\")\n      .withIndex(\"by_to\", (q) => q.eq(\"toId\", userId))\n      .collect()\n    const map: Record<string, \"pending\" | \"incoming\" | \"accepted\"> = {}\n    const handleOf = async (id: Id<\"users\">) => {\n      const profile = await ctx.db\n        .query(\"profiles\")\n        .withIndex(\"by_user\", (q) => q.eq(\"userId\", id))\n        .unique()\n      return profile?.handle ?? null\n    }\n    for (const row of outgoing) {\n      const handle = await handleOf(row.toId)\n      if (!handle) continue\n      if (row.status === \"pending\") map[handle] = \"pending\"\n      if (row.status === \"accepted\") map[handle] = \"accepted\"\n    }\n    for (const row of incoming) {\n      const handle = await handleOf(row.fromId)\n      if (!handle) continue\n      if (row.status === \"pending\") map[handle] = \"incoming\"\n      if (row.status === \"accepted\") map[handle] = \"accepted\"\n    }\n    return map\n  },\n})\n",
-    "totalLines": 232
-  }
+import { getAuthUserId } from "@convex-dev/auth/server"
+import { v } from "convex/values"
+import type { Id } from "./_generated/dataModel"
+import { internal } from "./_generated/api"
+import type { MutationCtx, QueryCtx } from "./_generated/server"
+import { mutation, query } from "./_generated/server"
+
+/** Connection requests between members, with in-app notifications. */
+
+async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Id<"users">> {
+  const userId = await getAuthUserId(ctx)
+  if (!userId) throw new Error("UNAUTHENTICATED")
+  return userId
 }
+
+async function displayName(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+): Promise<string> {
+  const profile = await ctx.db
+    .query("profiles")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .unique()
+  return profile?.displayName ?? "Un membre HORIZON"
+}
+
+export const request = mutation({
+  args: {
+    handle: v.optional(v.string()),
+    toUserId: v.optional(v.id("users")),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireUser(ctx)
+    let resolvedId: Id<"users"> | null = args.toUserId ?? null
+    if (!resolvedId) {
+      const handle = (args.handle ?? "").trim().toLowerCase().replace(/\.hz$/, "")
+      const target = await ctx.db
+        .query("profiles")
+        .withIndex("by_handle", (q) => q.eq("handle", handle))
+        .unique()
+      if (!target) return { ok: false as const, code: "NO_MEMBER" as const }
+      resolvedId = target.userId
+    }
+    const toUserId = resolvedId
+    if (toUserId === userId) return { ok: false as const, code: "SELF" as const }
+
+    const existing = await ctx.db
+      .query("connections")
+      .withIndex("by_pair", (q) =>
+        q.eq("fromId", userId).eq("toId", toUserId),
+      )
+      .first()
+    if (existing?.status === "accepted") return { ok: true as const, status: "accepted" as const }
+    if (existing?.status === "pending") return { ok: true as const, status: "pending" as const }
+
+    // A reverse pending request means the other member already asked: accept it.
+    const reverse = await ctx.db
+      .query("connections")
+      .withIndex("by_pair", (q) =>
+        q.eq("fromId", toUserId).eq("toId", userId),
+      )
+      .first()
+    if (reverse?.status === "pending") {
+      await ctx.db.patch(reverse._id, { status: "accepted", respondedAt: Date.now() })
+      await ctx.runMutation(internal.notifications.push, {
+        userId: toUserId,
+        kind: "connection",
+        title: "Demande acceptée",
+        body: `${await displayName(ctx, userId)} a accepté votre demande de connexion.`,
+        href: "/connect",
+      })
+      return { ok: true as const, status: "accepted" as const }
+    }
+
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        status: "pending",
+        createdAt: Date.now(),
+      })
+    } else {
+      await ctx.db.insert("connections", {
+        fromId: userId,
+        toId: toUserId,
+        status: "pending",
+        createdAt: Date.now(),
+      })
+    }
+
+    await ctx.runMutation(internal.notifications.push, {
+      userId: toUserId,
+      kind: "connection",
+      title: "Nouvelle demande de connexion",
+      body: `${await displayName(ctx, userId)} souhaite se connecter avec vous.`,
+      href: "/connect",
+    })
+    return { ok: true as const, status: "pending" as const }
+  },
+})
+
+export const respond = mutation({
+  args: {
+    connectionId: v.id("connections"),
+    accept: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireUser(ctx)
+    const row = await ctx.db.get(args.connectionId)
+    if (!row || row.toId !== userId) return { ok: false as const }
+    if (row.status !== "pending") return { ok: false as const }
+
+    await ctx.db.patch(row._id, {
+      status: args.accept ? "accepted" : "declined",
+      respondedAt: Date.now(),
+    })
+
+    await ctx.runMutation(internal.notifications.push, {
+      userId: row.fromId,
+      kind: "connection",
+      title: args.accept ? "Demande acceptée" : "Demande refusée",
+      body: args.accept
+        ? `${await displayName(ctx, userId)} a accepté votre demande de connexion.`
+        : `${await displayName(ctx, userId)} n'a pas accepté votre demande.`,
+      href: "/connect",
+    })
+    return { ok: true as const }
+  },
+})
+
+/** Requests waiting for me, requests I sent, and accepted contacts. */
+export const list = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx)
+    if (!userId) return { incoming: [], outgoing: [], accepted: [] }
+
+    const incomingRows = await ctx.db
+      .query("connections")
+      .withIndex("by_to", (q) => q.eq("toId", userId))
+      .collect()
+    const outgoingRows = await ctx.db
+      .query("connections")
+      .withIndex("by_from", (q) => q.eq("fromId", userId))
+      .collect()
+
+    const pendingIncoming = incomingRows.filter((row) => row.status === "pending")
+    const pendingOutgoing = outgoingRows.filter((row) => row.status === "pending")
+    const acceptedRows = [...incomingRows, ...outgoingRows].filter(
+      (row) => row.status === "accepted",
+    )
+
+    const ids = new Set<Id<"users">>()
+    for (const row of pendingIncoming) ids.add(row.fromId)
+    for (const row of pendingOutgoing) ids.add(row.toId)
+    for (const row of acceptedRows) {
+      ids.add(row.fromId === userId ? row.toId : row.fromId)
+    }
+
+    const people = new Map<
+      Id<"users">,
+      { userId: Id<"users">; name: string; handle: string }
+    >()
+    for (const id of ids) {
+      const profile = await ctx.db
+        .query("profiles")
+        .withIndex("by_user", (q) => q.eq("userId", id))
+        .unique()
+      people.set(id, {
+        userId: id,
+        name: profile?.displayName ?? "Membre HORIZON",
+        handle: profile ? `${profile.handle}.HZ` : "",
+      })
+    }
+
+    const pick = (id: Id<"users">) =>
+      people.get(id) ?? { userId: id, name: "Membre HORIZON", handle: "" }
+
+    return {
+      incoming: pendingIncoming.map((row) => ({
+        id: row._id,
+        person: pick(row.fromId),
+        createdAt: row.createdAt,
+      })),
+      outgoing: pendingOutgoing.map((row) => ({
+        id: row._id,
+        person: pick(row.toId),
+        createdAt: row.createdAt,
+      })),
+      accepted: acceptedRows.map((row) => ({
+        id: row._id,
+        person: pick(row.fromId === userId ? row.toId : row.fromId),
+      })),
+    }
+  },
+})
+
+/** State of my relations, used to label the buttons on the Connect page. */
+export const states = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx)
+    if (!userId) return {}
+    const outgoing = await ctx.db
+      .query("connections")
+      .withIndex("by_from", (q) => q.eq("fromId", userId))
+      .collect()
+    const incoming = await ctx.db
+      .query("connections")
+      .withIndex("by_to", (q) => q.eq("toId", userId))
+      .collect()
+    const map: Record<string, "pending" | "incoming" | "accepted"> = {}
+    const handleOf = async (id: Id<"users">) => {
+      const profile = await ctx.db
+        .query("profiles")
+        .withIndex("by_user", (q) => q.eq("userId", id))
+        .unique()
+      return profile?.handle ?? null
+    }
+    for (const row of outgoing) {
+      const handle = await handleOf(row.toId)
+      if (!handle) continue
+      if (row.status === "pending") map[handle] = "pending"
+      if (row.status === "accepted") map[handle] = "accepted"
+    }
+    for (const row of incoming) {
+      const handle = await handleOf(row.fromId)
+      if (!handle) continue
+      if (row.status === "pending") map[handle] = "incoming"
+      if (row.status === "accepted") map[handle] = "accepted"
+    }
+    return map
+  },
+})

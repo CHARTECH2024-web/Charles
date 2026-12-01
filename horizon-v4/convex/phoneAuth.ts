@@ -1,7 +1,86 @@
-{
-  "file": {
-    "path": "convex/phoneAuth.ts",
-    "content": "import { v } from \"convex/values\"\nimport type { Id } from \"./_generated/dataModel\"\nimport { internalMutation, internalQuery } from \"./_generated/server\"\n\n/**\n * Phone credentials: the member signs up and signs in with a phone number and a\n * password. No SMS gateway is involved, so this works everywhere.\n */\n\nexport function normalizePhone(raw: string): string {\n  const digits = raw.replace(/[^\\d+]/g, \"\")\n  return digits.startsWith(\"+\") ? `+${digits.slice(1)}` : digits\n}\n\nexport const credentialForPhone = internalQuery({\n  args: { phone: v.string() },\n  handler: async (ctx, args) => {\n    const row = await ctx.db\n      .query(\"phoneCredentials\")\n      .withIndex(\"by_phone\", (q) => q.eq(\"phone\", args.phone))\n      .unique()\n    if (!row) return null\n    return {\n      userId: row.userId,\n      hash: row.hash,\n      failedAttempts: row.failedAttempts,\n      lockedUntil: row.lockedUntil ?? null,\n    }\n  },\n})\n\nexport const storeCredential = internalMutation({\n  args: { userId: v.id(\"users\"), phone: v.string(), hash: v.string() },\n  handler: async (ctx, args) => {\n    const existing = await ctx.db\n      .query(\"phoneCredentials\")\n      .withIndex(\"by_phone\", (q) => q.eq(\"phone\", args.phone))\n      .unique()\n    if (existing) {\n      await ctx.db.patch(existing._id, {\n        hash: args.hash,\n        failedAttempts: 0,\n        lockedUntil: undefined,\n      })\n      return { ok: true as const }\n    }\n    await ctx.db.insert(\"phoneCredentials\", {\n      userId: args.userId,\n      phone: args.phone,\n      hash: args.hash,\n      failedAttempts: 0,\n      createdAt: Date.now(),\n    })\n    return { ok: true as const }\n  },\n})\n\nexport const recordAttempt = internalMutation({\n  args: { userId: v.id(\"users\"), success: v.boolean() },\n  handler: async (ctx, args) => {\n    const row = await ctx.db\n      .query(\"phoneCredentials\")\n      .withIndex(\"by_user\", (q) => q.eq(\"userId\", args.userId))\n      .first()\n    if (!row) return\n    if (args.success) {\n      await ctx.db.patch(row._id, { failedAttempts: 0, lockedUntil: undefined })\n      return\n    }\n    const failedAttempts = row.failedAttempts + 1\n    await ctx.db.patch(row._id, {\n      failedAttempts,\n      ...(failedAttempts >= 5 ? { lockedUntil: Date.now() + 15 * 60 * 1000 } : {}),\n    })\n  },\n})\n\nexport const setUserPhone = internalMutation({\n  args: { userId: v.id(\"users\"), phone: v.string() },\n  handler: async (ctx, args) => {\n    await ctx.db.patch(args.userId as Id<\"users\">, {\n      phone: args.phone,\n      phoneVerificationTime: Date.now(),\n    })\n  },\n})\n",
-    "totalLines": 86
-  }
+import { v } from "convex/values"
+import type { Id } from "./_generated/dataModel"
+import { internalMutation, internalQuery } from "./_generated/server"
+
+/**
+ * Phone credentials: the member signs up and signs in with a phone number and a
+ * password. No SMS gateway is involved, so this works everywhere.
+ */
+
+export function normalizePhone(raw: string): string {
+  const digits = raw.replace(/[^\d+]/g, "")
+  return digits.startsWith("+") ? `+${digits.slice(1)}` : digits
 }
+
+export const credentialForPhone = internalQuery({
+  args: { phone: v.string() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db
+      .query("phoneCredentials")
+      .withIndex("by_phone", (q) => q.eq("phone", args.phone))
+      .unique()
+    if (!row) return null
+    return {
+      userId: row.userId,
+      hash: row.hash,
+      failedAttempts: row.failedAttempts,
+      lockedUntil: row.lockedUntil ?? null,
+    }
+  },
+})
+
+export const storeCredential = internalMutation({
+  args: { userId: v.id("users"), phone: v.string(), hash: v.string() },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("phoneCredentials")
+      .withIndex("by_phone", (q) => q.eq("phone", args.phone))
+      .unique()
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        hash: args.hash,
+        failedAttempts: 0,
+        lockedUntil: undefined,
+      })
+      return { ok: true as const }
+    }
+    await ctx.db.insert("phoneCredentials", {
+      userId: args.userId,
+      phone: args.phone,
+      hash: args.hash,
+      failedAttempts: 0,
+      createdAt: Date.now(),
+    })
+    return { ok: true as const }
+  },
+})
+
+export const recordAttempt = internalMutation({
+  args: { userId: v.id("users"), success: v.boolean() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db
+      .query("phoneCredentials")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .first()
+    if (!row) return
+    if (args.success) {
+      await ctx.db.patch(row._id, { failedAttempts: 0, lockedUntil: undefined })
+      return
+    }
+    const failedAttempts = row.failedAttempts + 1
+    await ctx.db.patch(row._id, {
+      failedAttempts,
+      ...(failedAttempts >= 5 ? { lockedUntil: Date.now() + 15 * 60 * 1000 } : {}),
+    })
+  },
+})
+
+export const setUserPhone = internalMutation({
+  args: { userId: v.id("users"), phone: v.string() },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.userId as Id<"users">, {
+      phone: args.phone,
+      phoneVerificationTime: Date.now(),
+    })
+  },
+})

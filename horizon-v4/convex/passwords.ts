@@ -1,7 +1,187 @@
-{
-  "file": {
-    "path": "convex/passwords.ts",
-    "content": "import {\n  getAuthSessionId,\n  getAuthUserId,\n  invalidateSessions,\n} from \"@convex-dev/auth/server\"\nimport { v } from \"convex/values\"\nimport { internal } from \"./_generated/api\"\nimport {\n  action,\n  internalMutation,\n  internalQuery,\n  query,\n} from \"./_generated/server\"\nimport {\n  PASSWORD_MAX,\n  PASSWORD_MIN,\n  hashPassword,\n} from \"./passwordCrypto\"\n\n// After this many wrong passwords the account is locked for a while.\nexport const MAX_FAILED_ATTEMPTS = 5\nexport const LOCK_MS = 15 * 60 * 1000\nconst RECENT_AUTH_WINDOW_MS = 10 * 60 * 1000\n\n// Password changes require a fresh sign-in, not merely an old open session.\nexport const recentUserId = internalQuery({\n  args: {},\n  handler: async (ctx) => {\n    const [userId, sessionId] = await Promise.all([\n      getAuthUserId(ctx),\n      getAuthSessionId(ctx),\n    ])\n    if (!userId || !sessionId) return null\n    const session = await ctx.db.get(sessionId)\n    if (\n      !session ||\n      session.userId !== userId ||\n      Date.now() - session._creationTime > RECENT_AUTH_WINDOW_MS\n    ) {\n      return null\n    }\n    return userId\n  },\n})\n\n// --- Public: does the signed-in person have a password? ---------------------\n\nexport const status = query({\n  args: {},\n  handler: async (ctx) => {\n    const userId = await getAuthUserId(ctx)\n    if (!userId) return { ok: false as const, code: \"UNAUTHENTICATED\" as const }\n    const row = await ctx.db\n      .query(\"passwordCredentials\")\n      .withIndex(\"by_user\", (q) => q.eq(\"userId\", userId))\n      .unique()\n    return { ok: true as const, hasPassword: row !== null }\n  },\n})\n\n// --- Public: set or change the password (signed-in person only) -------------\n\nexport const setPassword = action({\n  args: { password: v.string() },\n  handler: async (\n    ctx,\n    args,\n  ): Promise<\n    | { ok: true }\n    | {\n        ok: false\n        code:\n          | \"UNAUTHENTICATED\"\n          | \"REAUTH_REQUIRED\"\n          | \"PASSWORD_TOO_SHORT\"\n          | \"PASSWORD_TOO_LONG\"\n      }\n  > => {\n    const userId = await getAuthUserId(ctx)\n    if (!userId) return { ok: false, code: \"UNAUTHENTICATED\" }\n    const recentlyAuthenticatedUserId = await ctx.runQuery(\n      internal.passwords.recentUserId,\n      {},\n    )\n    if (recentlyAuthenticatedUserId !== userId) {\n      return { ok: false, code: \"REAUTH_REQUIRED\" }\n    }\n    if (args.password.length < PASSWORD_MIN) {\n      return { ok: false, code: \"PASSWORD_TOO_SHORT\" }\n    }\n    if (args.password.length > PASSWORD_MAX) {\n      return { ok: false, code: \"PASSWORD_TOO_LONG\" }\n    }\n\n    const hash = await hashPassword(args.password)\n    const replaced = await ctx.runMutation(internal.passwords.storeHash, {\n      userId,\n      hash,\n    })\n\n    // Changing an existing password signs the other devices out.\n    if (replaced) {\n      const sessionId = await getAuthSessionId(ctx)\n      if (sessionId) {\n        await invalidateSessions(ctx, { userId, except: [sessionId] })\n      }\n    }\n    return { ok: true }\n  },\n})\n\n// --- Internal helpers used by the sign-in provider --------------------------\n\nexport const storeHash = internalMutation({\n  args: { userId: v.id(\"users\"), hash: v.string() },\n  handler: async (ctx, args): Promise<boolean> => {\n    const existing = await ctx.db\n      .query(\"passwordCredentials\")\n      .withIndex(\"by_user\", (q) => q.eq(\"userId\", args.userId))\n      .unique()\n    const now = Date.now()\n    if (existing) {\n      await ctx.db.patch(existing._id, {\n        hash: args.hash,\n        failedAttempts: 0,\n        lockedUntil: undefined,\n        updatedAt: now,\n      })\n      return true\n    }\n    await ctx.db.insert(\"passwordCredentials\", {\n      userId: args.userId,\n      hash: args.hash,\n      failedAttempts: 0,\n      updatedAt: now,\n    })\n    return false\n  },\n})\n\nexport const credentialForHandle = internalQuery({\n  args: { handle: v.string() },\n  handler: async (ctx, args) => {\n    const profile = await ctx.db\n      .query(\"profiles\")\n      .withIndex(\"by_handle\", (q) => q.eq(\"handle\", args.handle))\n      .unique()\n    if (!profile) return null\n    const row = await ctx.db\n      .query(\"passwordCredentials\")\n      .withIndex(\"by_user\", (q) => q.eq(\"userId\", profile.userId))\n      .unique()\n    if (!row) return null\n    return {\n      userId: profile.userId,\n      hash: row.hash,\n      lockedUntil: row.lockedUntil ?? null,\n    }\n  },\n})\n\nexport const recordAttempt = internalMutation({\n  args: { userId: v.id(\"users\"), success: v.boolean() },\n  handler: async (ctx, args) => {\n    const row = await ctx.db\n      .query(\"passwordCredentials\")\n      .withIndex(\"by_user\", (q) => q.eq(\"userId\", args.userId))\n      .unique()\n    if (!row) return\n    if (args.success) {\n      await ctx.db.patch(row._id, {\n        failedAttempts: 0,\n        lockedUntil: undefined,\n      })\n      return\n    }\n    const failed = row.failedAttempts + 1\n    if (failed >= MAX_FAILED_ATTEMPTS) {\n      await ctx.db.patch(row._id, {\n        failedAttempts: 0,\n        lockedUntil: Date.now() + LOCK_MS,\n      })\n    } else {\n      await ctx.db.patch(row._id, { failedAttempts: failed })\n    }\n  },\n})\n",
-    "totalLines": 187
-  }
-}
+import {
+  getAuthSessionId,
+  getAuthUserId,
+  invalidateSessions,
+} from "@convex-dev/auth/server"
+import { v } from "convex/values"
+import { internal } from "./_generated/api"
+import {
+  action,
+  internalMutation,
+  internalQuery,
+  query,
+} from "./_generated/server"
+import {
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  hashPassword,
+} from "./passwordCrypto"
+
+// After this many wrong passwords the account is locked for a while.
+export const MAX_FAILED_ATTEMPTS = 5
+export const LOCK_MS = 15 * 60 * 1000
+const RECENT_AUTH_WINDOW_MS = 10 * 60 * 1000
+
+// Password changes require a fresh sign-in, not merely an old open session.
+export const recentUserId = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const [userId, sessionId] = await Promise.all([
+      getAuthUserId(ctx),
+      getAuthSessionId(ctx),
+    ])
+    if (!userId || !sessionId) return null
+    const session = await ctx.db.get(sessionId)
+    if (
+      !session ||
+      session.userId !== userId ||
+      Date.now() - session._creationTime > RECENT_AUTH_WINDOW_MS
+    ) {
+      return null
+    }
+    return userId
+  },
+})
+
+// --- Public: does the signed-in person have a password? ---------------------
+
+export const status = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx)
+    if (!userId) return { ok: false as const, code: "UNAUTHENTICATED" as const }
+    const row = await ctx.db
+      .query("passwordCredentials")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .unique()
+    return { ok: true as const, hasPassword: row !== null }
+  },
+})
+
+// --- Public: set or change the password (signed-in person only) -------------
+
+export const setPassword = action({
+  args: { password: v.string() },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<
+    | { ok: true }
+    | {
+        ok: false
+        code:
+          | "UNAUTHENTICATED"
+          | "REAUTH_REQUIRED"
+          | "PASSWORD_TOO_SHORT"
+          | "PASSWORD_TOO_LONG"
+      }
+  > => {
+    const userId = await getAuthUserId(ctx)
+    if (!userId) return { ok: false, code: "UNAUTHENTICATED" }
+    const recentlyAuthenticatedUserId = await ctx.runQuery(
+      internal.passwords.recentUserId,
+      {},
+    )
+    if (recentlyAuthenticatedUserId !== userId) {
+      return { ok: false, code: "REAUTH_REQUIRED" }
+    }
+    if (args.password.length < PASSWORD_MIN) {
+      return { ok: false, code: "PASSWORD_TOO_SHORT" }
+    }
+    if (args.password.length > PASSWORD_MAX) {
+      return { ok: false, code: "PASSWORD_TOO_LONG" }
+    }
+
+    const hash = await hashPassword(args.password)
+    const replaced = await ctx.runMutation(internal.passwords.storeHash, {
+      userId,
+      hash,
+    })
+
+    // Changing an existing password signs the other devices out.
+    if (replaced) {
+      const sessionId = await getAuthSessionId(ctx)
+      if (sessionId) {
+        await invalidateSessions(ctx, { userId, except: [sessionId] })
+      }
+    }
+    return { ok: true }
+  },
+})
+
+// --- Internal helpers used by the sign-in provider --------------------------
+
+export const storeHash = internalMutation({
+  args: { userId: v.id("users"), hash: v.string() },
+  handler: async (ctx, args): Promise<boolean> => {
+    const existing = await ctx.db
+      .query("passwordCredentials")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .unique()
+    const now = Date.now()
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        hash: args.hash,
+        failedAttempts: 0,
+        lockedUntil: undefined,
+        updatedAt: now,
+      })
+      return true
+    }
+    await ctx.db.insert("passwordCredentials", {
+      userId: args.userId,
+      hash: args.hash,
+      failedAttempts: 0,
+      updatedAt: now,
+    })
+    return false
+  },
+})
+
+export const credentialForHandle = internalQuery({
+  args: { handle: v.string() },
+  handler: async (ctx, args) => {
+    const profile = await ctx.db
+      .query("profiles")
+      .withIndex("by_handle", (q) => q.eq("handle", args.handle))
+      .unique()
+    if (!profile) return null
+    const row = await ctx.db
+      .query("passwordCredentials")
+      .withIndex("by_user", (q) => q.eq("userId", profile.userId))
+      .unique()
+    if (!row) return null
+    return {
+      userId: profile.userId,
+      hash: row.hash,
+      lockedUntil: row.lockedUntil ?? null,
+    }
+  },
+})
+
+export const recordAttempt = internalMutation({
+  args: { userId: v.id("users"), success: v.boolean() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db
+      .query("passwordCredentials")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .unique()
+    if (!row) return
+    if (args.success) {
+      await ctx.db.patch(row._id, {
+        failedAttempts: 0,
+        lockedUntil: undefined,
+      })
+      return
+    }
+    const failed = row.failedAttempts + 1
+    if (failed >= MAX_FAILED_ATTEMPTS) {
+      await ctx.db.patch(row._id, {
+        failedAttempts: 0,
+        lockedUntil: Date.now() + LOCK_MS,
+      })
+    } else {
+      await ctx.db.patch(row._id, { failedAttempts: failed })
+    }
+  },
+})

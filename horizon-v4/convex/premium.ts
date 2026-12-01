@@ -1,7 +1,169 @@
-{
-  "file": {
-    "path": "convex/premium.ts",
-    "content": "import { getAuthUserId } from \"@convex-dev/auth/server\"\nimport { v } from \"convex/values\"\nimport type { Id } from \"./_generated/dataModel\"\nimport type { QueryCtx } from \"./_generated/server\"\nimport { internalMutation, internalQuery, query } from \"./_generated/server\"\nimport {\n  FREE_HISTORY_MONTHS,\n  PREMIUM_HISTORY_MONTHS,\n  PREMIUM_PLANS,\n} from \"./premiumPlans\"\n\nfunction currentMode(): \"test\" | \"live\" {\n  const raw = process.env.VITE_STRIPE_MODE\n  return raw === \"live\" ? \"live\" : \"test\"\n}\n\nconst ACTIVE_STATUSES = new Set([\"active\", \"trialing\"])\n\n/** Premium entitlement for the signed-in user. */\nexport const status = query({\n  args: {},\n  handler: async (ctx) => {\n    const userId = await getAuthUserId(ctx)\n    const plans = {\n      monthly: {\n        id: PREMIUM_PLANS.monthly.id,\n        price: PREMIUM_PLANS.monthly.price,\n        currency: PREMIUM_PLANS.monthly.currency,\n        interval: PREMIUM_PLANS.monthly.interval,\n      },\n      yearly: {\n        id: PREMIUM_PLANS.yearly.id,\n        price: PREMIUM_PLANS.yearly.price,\n        currency: PREMIUM_PLANS.yearly.currency,\n        interval: PREMIUM_PLANS.yearly.interval,\n      },\n    }\n\n    if (!userId) {\n      return {\n        ok: true as const,\n        signedIn: false,\n        premium: false,\n        status: \"none\",\n        currentPeriodEnd: null,\n        plan: null,\n        canManage: false,\n        historyMonths: FREE_HISTORY_MONTHS,\n        premiumHistoryMonths: PREMIUM_HISTORY_MONTHS,\n        plans,\n      }\n    }\n\n    const mode = currentMode()\n    const rows = await ctx.db\n      .query(\"premiumSubscriptions\")\n      .withIndex(\"by_user\", (q) => q.eq(\"userId\", userId))\n      .collect()\n    const row = rows\n      .filter((entry) => entry.mode === mode)\n      .sort((a, b) => b.updatedAt - a.updatedAt)[0]\n\n    const premium = Boolean(\n      row && ACTIVE_STATUSES.has(row.status) && row.currentPeriodEnd > Date.now(),\n    )\n\n    return {\n      ok: true as const,\n      signedIn: true,\n      premium,\n      status: row?.status ?? \"none\",\n      currentPeriodEnd: row?.currentPeriodEnd ?? null,\n      plan: row?.plan ?? null,\n      canManage: Boolean(row?.stripeCustomerId),\n      historyMonths: premium ? PREMIUM_HISTORY_MONTHS : FREE_HISTORY_MONTHS,\n      premiumHistoryMonths: PREMIUM_HISTORY_MONTHS,\n      plans,\n    }\n  },\n})\n\n/** True when the signed-in user may read the long history. */\nexport async function isPremiumUser(ctx: QueryCtx, userId: Id<\"users\">): Promise<boolean> {\n  const rows = await ctx.db\n    .query(\"premiumSubscriptions\")\n    .withIndex(\"by_user\", (q) => q.eq(\"userId\", userId))\n    .collect()\n  const mode = currentMode()\n  return rows.some(\n    (row) =>\n      row.mode === mode &&\n      ACTIVE_STATUSES.has(row.status) &&\n      row.currentPeriodEnd > Date.now(),\n  )\n}\n\n/** Webhook upsert: one row per subscription and mode. */\nexport const save = internalMutation({\n  args: {\n    userId: v.id(\"users\"),\n    stripeCustomerId: v.string(),\n    stripeSubscriptionId: v.string(),\n    plan: v.string(),\n    status: v.string(),\n    currentPeriodEnd: v.number(),\n    mode: v.union(v.literal(\"test\"), v.literal(\"live\")),\n  },\n  handler: async (ctx, args) => {\n    const existing = await ctx.db\n      .query(\"premiumSubscriptions\")\n      .withIndex(\"by_stripe_subscription\", (q) =>\n        q.eq(\"stripeSubscriptionId\", args.stripeSubscriptionId),\n      )\n      .first()\n    if (existing) {\n      await ctx.db.patch(existing._id, { ...args, updatedAt: Date.now() })\n      return\n    }\n    await ctx.db.insert(\"premiumSubscriptions\", { ...args, updatedAt: Date.now() })\n  },\n})\n\n/** Webhook: subscription cancelled or expired. */\nexport const cancel = internalMutation({\n  args: {\n    stripeSubscriptionId: v.string(),\n    status: v.string(),\n    currentPeriodEnd: v.number(),\n  },\n  handler: async (ctx, args) => {\n    const existing = await ctx.db\n      .query(\"premiumSubscriptions\")\n      .withIndex(\"by_stripe_subscription\", (q) =>\n        q.eq(\"stripeSubscriptionId\", args.stripeSubscriptionId),\n      )\n      .first()\n    if (!existing) return\n    await ctx.db.patch(existing._id, {\n      status: args.status,\n      currentPeriodEnd: args.currentPeriodEnd,\n      updatedAt: Date.now(),\n    })\n  },\n})\n\n/** Billing contact for the signed-in user (never exposed publicly). */\nexport const userContact = internalQuery({\n  args: { userId: v.id(\"users\") },\n  handler: async (ctx, args) => {\n    const user = await ctx.db.get(args.userId)\n    return { email: user?.email ?? null, name: user?.name ?? null }\n  },\n})\n\n/** Used by checkout to reuse the same payment customer across visits. */\nexport const customerForUser = internalQuery({\n  args: { userId: v.id(\"users\") },\n  handler: async (ctx, args) => {\n    const rows = await ctx.db\n      .query(\"premiumSubscriptions\")\n      .withIndex(\"by_user\", (q) => q.eq(\"userId\", args.userId))\n      .collect()\n    const mode = currentMode()\n    const row = rows\n      .filter((entry) => entry.mode === mode)\n      .sort((a, b) => b.updatedAt - a.updatedAt)[0]\n    return { customerId: row?.stripeCustomerId ?? null }\n  },\n})\n",
-    "totalLines": 169
-  }
+import { getAuthUserId } from "@convex-dev/auth/server"
+import { v } from "convex/values"
+import type { Id } from "./_generated/dataModel"
+import type { QueryCtx } from "./_generated/server"
+import { internalMutation, internalQuery, query } from "./_generated/server"
+import {
+  FREE_HISTORY_MONTHS,
+  PREMIUM_HISTORY_MONTHS,
+  PREMIUM_PLANS,
+} from "./premiumPlans"
+
+function currentMode(): "test" | "live" {
+  const raw = process.env.VITE_STRIPE_MODE
+  return raw === "live" ? "live" : "test"
 }
+
+const ACTIVE_STATUSES = new Set(["active", "trialing"])
+
+/** Premium entitlement for the signed-in user. */
+export const status = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx)
+    const plans = {
+      monthly: {
+        id: PREMIUM_PLANS.monthly.id,
+        price: PREMIUM_PLANS.monthly.price,
+        currency: PREMIUM_PLANS.monthly.currency,
+        interval: PREMIUM_PLANS.monthly.interval,
+      },
+      yearly: {
+        id: PREMIUM_PLANS.yearly.id,
+        price: PREMIUM_PLANS.yearly.price,
+        currency: PREMIUM_PLANS.yearly.currency,
+        interval: PREMIUM_PLANS.yearly.interval,
+      },
+    }
+
+    if (!userId) {
+      return {
+        ok: true as const,
+        signedIn: false,
+        premium: false,
+        status: "none",
+        currentPeriodEnd: null,
+        plan: null,
+        canManage: false,
+        historyMonths: FREE_HISTORY_MONTHS,
+        premiumHistoryMonths: PREMIUM_HISTORY_MONTHS,
+        plans,
+      }
+    }
+
+    const mode = currentMode()
+    const rows = await ctx.db
+      .query("premiumSubscriptions")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .collect()
+    const row = rows
+      .filter((entry) => entry.mode === mode)
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0]
+
+    const premium = Boolean(
+      row && ACTIVE_STATUSES.has(row.status) && row.currentPeriodEnd > Date.now(),
+    )
+
+    return {
+      ok: true as const,
+      signedIn: true,
+      premium,
+      status: row?.status ?? "none",
+      currentPeriodEnd: row?.currentPeriodEnd ?? null,
+      plan: row?.plan ?? null,
+      canManage: Boolean(row?.stripeCustomerId),
+      historyMonths: premium ? PREMIUM_HISTORY_MONTHS : FREE_HISTORY_MONTHS,
+      premiumHistoryMonths: PREMIUM_HISTORY_MONTHS,
+      plans,
+    }
+  },
+})
+
+/** True when the signed-in user may read the long history. */
+export async function isPremiumUser(ctx: QueryCtx, userId: Id<"users">): Promise<boolean> {
+  const rows = await ctx.db
+    .query("premiumSubscriptions")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .collect()
+  const mode = currentMode()
+  return rows.some(
+    (row) =>
+      row.mode === mode &&
+      ACTIVE_STATUSES.has(row.status) &&
+      row.currentPeriodEnd > Date.now(),
+  )
+}
+
+/** Webhook upsert: one row per subscription and mode. */
+export const save = internalMutation({
+  args: {
+    userId: v.id("users"),
+    stripeCustomerId: v.string(),
+    stripeSubscriptionId: v.string(),
+    plan: v.string(),
+    status: v.string(),
+    currentPeriodEnd: v.number(),
+    mode: v.union(v.literal("test"), v.literal("live")),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("premiumSubscriptions")
+      .withIndex("by_stripe_subscription", (q) =>
+        q.eq("stripeSubscriptionId", args.stripeSubscriptionId),
+      )
+      .first()
+    if (existing) {
+      await ctx.db.patch(existing._id, { ...args, updatedAt: Date.now() })
+      return
+    }
+    await ctx.db.insert("premiumSubscriptions", { ...args, updatedAt: Date.now() })
+  },
+})
+
+/** Webhook: subscription cancelled or expired. */
+export const cancel = internalMutation({
+  args: {
+    stripeSubscriptionId: v.string(),
+    status: v.string(),
+    currentPeriodEnd: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("premiumSubscriptions")
+      .withIndex("by_stripe_subscription", (q) =>
+        q.eq("stripeSubscriptionId", args.stripeSubscriptionId),
+      )
+      .first()
+    if (!existing) return
+    await ctx.db.patch(existing._id, {
+      status: args.status,
+      currentPeriodEnd: args.currentPeriodEnd,
+      updatedAt: Date.now(),
+    })
+  },
+})
+
+/** Billing contact for the signed-in user (never exposed publicly). */
+export const userContact = internalQuery({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const user = await ctx.db.get(args.userId)
+    return { email: user?.email ?? null, name: user?.name ?? null }
+  },
+})
+
+/** Used by checkout to reuse the same payment customer across visits. */
+export const customerForUser = internalQuery({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db
+      .query("premiumSubscriptions")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .collect()
+    const mode = currentMode()
+    const row = rows
+      .filter((entry) => entry.mode === mode)
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0]
+    return { customerId: row?.stripeCustomerId ?? null }
+  },
+})
