@@ -14,6 +14,7 @@ export type QueuedEntry = {
   payload: {
     type: 'sale' | 'expense' | 'debt'
     label: string
+    idempotencyKey: string
     amount: number
     note?: string
     category?: string
@@ -26,13 +27,41 @@ export type QueuedEntry = {
   }
 }
 
+function createIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `horizon-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`
+}
+
 function read(): QueuedEntry[] {
   if (typeof window === 'undefined') return []
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return []
-    const parsed = JSON.parse(raw) as QueuedEntry[]
-    return Array.isArray(parsed) ? parsed : []
+    const parsed = JSON.parse(raw) as Array<{
+      id: string
+      queuedAt: number
+      label: string
+      payload: QueuedEntry['payload'] & { idempotencyKey?: string }
+    }>
+    if (!Array.isArray(parsed)) return []
+
+    // Upgrade existing queue records in place. Each legacy transaction gets
+    // one key that is persisted before any replay, so retries remain stable.
+    let migrated = false
+    const normalized = parsed.map((item) => {
+      if (typeof item.payload?.idempotencyKey === 'string' && item.payload.idempotencyKey.length >= 8) {
+        return item as QueuedEntry
+      }
+      migrated = true
+      return {
+        ...item,
+        payload: { ...item.payload, idempotencyKey: createIdempotencyKey() },
+      } as QueuedEntry
+    })
+    if (migrated) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
+    return normalized
   } catch {
     return []
   }
