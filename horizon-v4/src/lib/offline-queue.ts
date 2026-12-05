@@ -77,8 +77,10 @@ export async function flushQueue(
         removeQueued(item.id)
         synced += 1
       } else {
-        // Rejected payloads will never succeed: drop them instead of looping.
-        removeQueued(item.id)
+        // Keep rejected entries recoverable. A server-side validation or
+        // authorization failure must never silently erase an offline sale or
+        // expense; the caller can report the failure and the user can retry
+        // after correcting the underlying issue.
         failed += 1
       }
     } catch {
