@@ -30,6 +30,7 @@ import {
 } from '@/components/cahier/extra-tabs'
 import { exportReceiptPdf } from '@/lib/cahier-export'
 import {
+  createIdempotencyKey,
   enqueueEntry,
   flushQueue,
   isOnline,
@@ -270,6 +271,7 @@ function JournalTab({ shopId }: { shopId?: Id<'shops'> }) {
       type,
       label,
       amount: parsed,
+      idempotencyKey: createIdempotencyKey(),
       note,
       ...(category ? { category } : {}),
       ...(occurredAt ? { occurredAt: new Date(`${occurredAt}T12:00:00`).getTime() } : {}),
