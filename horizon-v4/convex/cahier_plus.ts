@@ -214,8 +214,7 @@ export const removeShop = mutation({
     if (role !== "owner") return { ok: false as const, code: "FORBIDDEN" as const }
     const members = await ctx.db
       .query("shopMembers")
-      .withIndex("by_shop_createdAt", (q) => q.eq("shopId", args.shopId))
-      .order("desc")
+      .withIndex("by_shop", (q) => q.eq("shopId", args.shopId))
       .collect()
     for (const member of members) await ctx.db.delete(member._id)
     await ctx.db.delete(args.shopId)
