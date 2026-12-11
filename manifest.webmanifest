@@ -13,15 +13,9 @@
   "icons": [
     {
       "src": "./hz.jpg",
-      "sizes": "512x512",
+      "sizes": "1080x1920",
       "type": "image/jpeg",
       "purpose": "any"
-    },
-    {
-      "src": "./hz.jpg",
-      "sizes": "512x512",
-      "type": "image/jpeg",
-      "purpose": "any maskable"
     }
   ],
   "categories": ["business", "productivity", "education"]
