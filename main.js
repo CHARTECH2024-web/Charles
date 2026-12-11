@@ -34,7 +34,7 @@ function injectHeader() {
   mount.outerHTML = `
   <header class="site-header">
     <div class="nav-container">
-      <a href="index.html" class="logo"><img src="./Horizon%20logo.png" class="horizon-nav-logo" alt="">HORIZON</a>
+      <a href="index.html" class="logo"><img src="./hz.jpg" class="horizon-nav-logo" alt="">Horizon</a>
       <nav class="nav-links" id="navMenu">
         ${links}
         <div class="mobile-menu-tools">
@@ -115,17 +115,17 @@ function setupNavigation() {
 function injectFooter() {
   const mount = document.getElementById("site-footer");
   if (!mount) return;
-  mount.outerHTML = `<footer class="site-footer"><p><strong>HORIZON</strong></p><p style="color:var(--metallic);font-size:.85rem;margin-top:.3rem;" data-i18n="footer">${t("footer")}</p></footer>`;
+  mount.outerHTML = `<footer class="site-footer"><p><strong>Horizon</strong></p><p style="color:var(--metallic);font-size:.85rem;margin-top:.3rem;" data-i18n="footer">${t("footer")}</p></footer>`;
 }
 
 function injectChatbot() {
   const mount = document.getElementById("chatbot-root");
   if (!mount) return;
   mount.outerHTML = `
-  <button class="chatbot-btn" id="chatBtn" type="button" title="HORIZON AI" aria-label="Ouvrir HORIZON AI"><img src="./ia.png" class="horizon-ai-avatar" alt=""></button>
-  <div class="chatbot-window" id="chatWindow" role="dialog" aria-label="HORIZON AI">
+  <button class="chatbot-btn" id="chatBtn" type="button" title="Horizon AI" aria-label="Ouvrir Horizon AI"><img src="./ia.png" class="horizon-ai-avatar" alt=""></button>
+  <div class="chatbot-window" id="chatWindow" role="dialog" aria-label="Horizon AI">
     <div class="chat-header">
-      <div class="chat-header-info"><img src="./ia.png" class="horizon-ai-avatar horizon-ai-avatar-small" alt=""><div><strong data-i18n="chat">HORIZON AI</strong><span data-i18n="chatLocal">Assistant local</span></div></div>
+      <div class="chat-header-info"><img src="./ia.png" class="horizon-ai-avatar horizon-ai-avatar-small" alt=""><div><strong data-i18n="chat">Horizon AI</strong><span data-i18n="chatLocal">Assistant local</span></div></div>
       <div class="chat-actions"><button id="chatNewBtn" data-i18n="chatNew">Nouveau</button><button id="chatCloseBtn" aria-label="Fermer">✖</button></div>
     </div>
     <div class="chat-messages" id="chatMsgs"></div>
@@ -424,7 +424,7 @@ function processBotQuery(raw) {
       : "Cahier de Compte utilise la même connexion Google que le reste de Charles. Connectez-vous une fois depuis le menu.";
   }
 
-  if (q.includes("theme") || q.includes("couleur")) return "HORIZON propose uniquement deux thèmes : fond noir avec boutons jaunes, ou fond blanc avec boutons jaunes. Choisissez-les depuis le menu 🎨.";
+  if (q.includes("theme") || q.includes("couleur")) return "Horizon propose uniquement deux thèmes : fond noir avec boutons jaunes, ou fond blanc avec boutons jaunes. Choisissez-les depuis le menu 🎨.";
   if (q.includes("langue") || q.includes("swahili") || q.includes("anglais") || q.includes("francais")) return "Charles est disponible en français, English et Kiswahili depuis le menu 🌐.";
 
   if (q.includes("charles")) return "Bisimwa Mushimanja Charles est étudiant en électricité à l'EDAP/ISP Bukavu, passionné par l'électronique, la programmation et les systèmes embarqués.";
@@ -480,7 +480,7 @@ function registerHorizonPwaUpdates() {
     updateBanner.className = "horizon-update-banner";
     updateBanner.setAttribute("role", "status");
     updateBanner.setAttribute("aria-live", "polite");
-    updateBanner.innerHTML = '<span>Une nouvelle version de HORIZON est prête.</span><button type="button">Mettre à jour</button><button type="button" class="horizon-update-dismiss" aria-label="Plus tard">×</button>';
+    updateBanner.innerHTML = '<span>Une nouvelle version de Horizon est prête.</span><button type="button">Mettre à jour</button><button type="button" class="horizon-update-dismiss" aria-label="Plus tard">×</button>';
     updateBanner.querySelector("button:not(.horizon-update-dismiss)")?.addEventListener("click", () => {
       if (reloadRequested) return;
       reloadRequested = true;
@@ -519,13 +519,13 @@ function registerHorizonPwaUpdates() {
       });
       window.addEventListener("focus", () => registration.update().catch(() => {}));
     })
-    .catch(error => console.warn("HORIZON PWA update check failed:", error));
+    .catch(error => console.warn("Horizon PWA update check failed:", error));
 }
 
 /* ---------- INIT ---------- */
 window.addEventListener("DOMContentLoaded", () => {
   registerHorizonPwaUpdates();
-  document.title = document.title.replace(/Charles/gi, "HORIZON");
+  document.title = document.title.replace(/Charles/gi, "Horizon");
   injectHeader();
   injectFooter();
   injectChatbot();

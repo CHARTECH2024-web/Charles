@@ -420,14 +420,14 @@ footer.site-footer {
 .logo .horizon-nav-mark{display:inline-grid;place-items:center;width:1.6rem;height:1.6rem;border-radius:4px;background:var(--orange);color:#090a0f;font-size:.95rem;font-weight:900;letter-spacing:0}
 
 
-/* HORIZON brand theme picker: only black/yellow and white/yellow are supported. */
+/* Horizon brand theme picker: only black/yellow and white/yellow are supported. */
 .theme-dot { border: 1px solid var(--border); }
 .theme-dot-dark { background: #080808; color: #FFD000; }
 .theme-dot-light { background: #ffffff; color: #111111; border-color: #E6BD00; }
 .theme-menu button:hover, .theme-menu button.selected { background: var(--surface-hover); color: var(--text-main); }
 
 
-/* HORIZON brand lock: exactly two backgrounds, with yellow buttons everywhere. */
+/* Horizon brand lock: exactly two backgrounds, with yellow buttons everywhere. */
 :root {
   --orange: #FFD000;
   --orange-hover: #E6BD00;
@@ -471,7 +471,7 @@ footer.site-footer {
 }
 
 
-/* HORIZON identity assets */
+/* Horizon identity assets */
 .horizon-nav-logo { display:block; width:1.8rem; height:1.8rem; object-fit:contain; border-radius:5px; flex:0 0 auto; }
 .chatbot-btn { padding:0; overflow:hidden; }
 .chatbot-btn .horizon-ai-avatar { width:100%; height:100%; object-fit:cover; border-radius:50%; display:block; }
