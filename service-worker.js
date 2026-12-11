@@ -1,4 +1,4 @@
-/* HORIZON PWA service worker
+/* Horizon PWA service worker
  * Scope-aware for GitHub Pages (/Charles/) and Cloudflare Workers (/).
  * Cache only public static assets; never cache HTML, accounts, messages or business data.
  */
@@ -43,7 +43,7 @@ self.addEventListener("fetch", event => {
       fetch(request).catch(async () => {
         const cache = await caches.open(CACHE_NAME);
         return (await cache.match(OFFLINE_URL)) ||
-          new Response("HORIZON est hors connexion.", {
+          new Response("Horizon est hors connexion.", {
             status: 503,
             headers: { "Content-Type": "text/plain; charset=utf-8" }
           });
