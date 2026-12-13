@@ -511,3 +511,64 @@ footer.site-footer {
 [data-theme="light"] .hero-badge { border-color: rgba(128,96,0,.28); }
 [data-theme="light"] .horizon-live-dot { background: #806000; box-shadow: 0 0 10px rgba(128,96,0,.35); }
 [data-theme="light"] .horizon-trust-line i { background: #806000; }
+
+
+/* =========================================================
+   HORIZON — ICON-FIRST NAVIGATION (no hamburger menu)
+   ========================================================= */
+.sr-only{
+  position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;
+  overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;
+}
+.nav-container{gap:1rem;min-width:0;}
+.nav-container>.logo{flex:0 0 auto;white-space:nowrap;letter-spacing:0;}
+.nav-controls{
+  display:flex;align-items:center;justify-content:flex-end;gap:.42rem;
+  flex:1 1 auto;min-width:0;overflow:visible;
+}
+.nav-page-icons{display:flex;align-items:center;gap:.3rem;min-width:0;}
+.nav-icon-link,.nav-icon-button{
+  width:36px;height:36px;min-width:36px;flex:0 0 36px;
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:0;border:1px solid var(--border);border-radius:50%;
+  color:var(--text-main);background:var(--bg);text-decoration:none;
+  transition:color var(--transition),border-color var(--transition),background var(--transition),transform var(--transition);
+}
+.nav-icon-link svg,.nav-icon-button svg{
+  width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round;display:block;
+}
+.nav-icon-link:hover,.nav-icon-button:hover,
+.nav-icon-link.active{
+  color:var(--orange);border-color:var(--orange);
+  background:var(--surface-hover);box-shadow:0 0 10px var(--orange-glow);
+}
+.nav-icon-link.active{transform:translateY(-1px);}
+.nav-icon-button{cursor:pointer;font-size:1rem;}
+.nav-controls .site-auth-btn{width:36px;height:36px;min-width:36px;padding:0;}
+.nav-controls .site-auth-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.theme-wrap,.language-wrap{position:relative;flex:0 0 auto;}
+.theme-wrap .theme-menu,.language-wrap .language-menu{top:calc(100% + .65rem);right:0;z-index:1100;}
+.nav-controls .theme-menu button,.nav-controls .language-menu button{
+  width:100%;height:auto;min-height:38px;border:0;border-radius:8px;
+  justify-content:flex-start;padding:.55rem .8rem;background:transparent;
+}
+.nav-controls .theme-menu button svg,.nav-controls .language-menu button svg{width:16px;height:16px;}
+@media(max-width:1100px){
+  .nav-container{padding:.7rem 3%;gap:.65rem;}
+  .nav-controls{justify-content:flex-start;overflow-x:auto;overflow-y:visible;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:2px 1px;}
+  .nav-controls::-webkit-scrollbar,.nav-page-icons::-webkit-scrollbar{display:none;}
+  .nav-page-icons{flex:0 0 auto;}
+}
+@media(max-width:600px){
+  header.site-header{overflow:visible;}
+  .nav-container{padding:.58rem 3%;gap:.55rem;}
+  .nav-container>.logo{font-size:1rem;gap:.35rem;}
+  .nav-container>.logo .horizon-nav-logo{width:1.65rem;height:1.65rem;}
+  .nav-controls{gap:.32rem;}
+  .nav-page-icons{gap:.28rem;}
+  .nav-icon-link,.nav-icon-button,
+  .nav-controls .site-auth-btn{width:34px;height:34px;min-width:34px;flex-basis:34px;}
+  .nav-icon-link svg,.nav-icon-button svg,
+  .nav-controls .site-auth-btn svg{width:17px;height:17px;}
+}
