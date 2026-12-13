@@ -142,6 +142,7 @@ function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", safe);
   const favicon = document.querySelector('link[rel="icon"]');
   if (favicon) favicon.href = safe === "light" ? "./horizon-icon-light.svg?v=1" : "./horizon-icon.svg?v=3";
+  document.querySelectorAll('meta[name="theme-color"]').forEach(meta => { meta.content = safe === "light" ? "#ffffff" : "#080808"; });
   document.querySelectorAll("[data-brand-mark]").forEach(mark => { mark.src = safe === "light" ? "./horizon-mark-light.svg" : "./horizon-mark-dark.svg"; });
   localStorage.setItem("charles_theme", safe);
   document.querySelectorAll("[data-theme-choice]").forEach(btn =>
