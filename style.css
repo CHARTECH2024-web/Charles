@@ -496,3 +496,18 @@ footer.site-footer {
 .horizon-wordmark span { font-weight: 800; }
 .horizon-title-logo { width: .92em; height: .92em; object-fit: contain; border-radius: 0; box-shadow: none; }
 .orbit-core .horizon-orbit-logo { width: 48%; height: 48%; object-fit: contain; border-radius: 0; }
+
+
+/* Light-theme contrast: keep the yellow brand accent, use deep gold for text. */
+[data-theme="light"] .horizon-eyebrow,
+[data-theme="light"] .hero-badge,
+[data-theme="light"] .text-orange,
+[data-theme="light"] .card-subtitle,
+[data-theme="light"] .service-link,
+[data-theme="light"] .platform-list>a>b,
+[data-theme="light"] .nav-links a:hover,
+[data-theme="light"] .nav-links a.active,
+[data-theme="light"] .close-modal:hover { color: #806000; }
+[data-theme="light"] .hero-badge { border-color: rgba(128,96,0,.28); }
+[data-theme="light"] .horizon-live-dot { background: #806000; box-shadow: 0 0 10px rgba(128,96,0,.35); }
+[data-theme="light"] .horizon-trust-line i { background: #806000; }
