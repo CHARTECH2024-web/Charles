@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "HORIZON — Technology. Innovation. Solutions.",
-  "short_name": "HORIZON",
-  "description": "La plateforme HORIZON : projets, communauté et outils numériques.",
+  "name": "Horizon — Connecter. Partager. Construire.",
+  "short_name": "Horizon",
+  "description": "Horizon réunit communauté, projets et outils numériques.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -12,7 +12,7 @@
   "lang": "fr",
   "icons": [
     {
-      "src": "./horizon-icon.svg?v=2",
+      "src": "./horizon-icon.svg?v=3",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
