@@ -75,6 +75,10 @@ function injectHeader() {
     </div>
   </header>`;
 }
+function setupNavigation() {
+  // All destinations remain visible as icon links; there is no collapsed menu.
+}
+
 function injectFooter() {
   const mount = document.getElementById("site-footer");
   if (!mount) return;
@@ -119,7 +123,8 @@ function setupThemePicker() {
 
   trigger?.addEventListener("click", e => {
     e.stopPropagation();
-    const isOpen = menu?.classList.toggle("open");\n    trigger?.setAttribute("aria-expanded", String(Boolean(isOpen)));
+    const isOpen = menu?.classList.toggle("open");
+    trigger?.setAttribute("aria-expanded", String(Boolean(isOpen)));
   });
 
   document.querySelectorAll("[data-theme-choice]").forEach(btn => {
@@ -129,7 +134,10 @@ function setupThemePicker() {
     });
   });
 
-  document.addEventListener("click", () => {\n    menu?.classList.remove("open");\n    trigger?.setAttribute("aria-expanded", "false");\n  });
+  document.addEventListener("click", () => {
+    menu?.classList.remove("open");
+    trigger?.setAttribute("aria-expanded", "false");
+  });
 }
 
 /* ---------- LIGHTBOX ---------- */
