@@ -169,9 +169,10 @@ function updateAccountUI(user) {
   const buttons = [document.getElementById("siteAuthBtn"), document.getElementById("mobileAuthBtn")].filter(Boolean);
   buttons.forEach(button => {
     button.innerHTML = user
-      ? `👤 <span>${escapeHtml(user.displayName || "Compte")}</span>`
-      : `🔐 <span data-i18n="login">${t("login")}</span>`;
-    button.title = user ? "Compte Charles" : t("login");
+      ? `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span class="sr-only">${escapeHtml(user.displayName || "Compte")}</span>`
+      : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 2.8 8 7 10 4.2-2 7-5.5 7-10V6z"/><path d="M9 12h6m-3-3v6"/></svg><span class="sr-only" data-i18n="login">${t("login")}</span>`;
+    button.title = user ? "Compte Horizon" : t("login");
+    button.setAttribute("aria-label", button.title);
   });
 }
 
@@ -201,7 +202,6 @@ function initUnifiedAuth() {
   };
 
   document.getElementById("siteAuthBtn")?.addEventListener("click", handleAuthClick);
-  document.getElementById("mobileAuthBtn")?.addEventListener("click", handleAuthClick);
 }
 
 /* ---------- CHARLES ASSISTANT V3.5 ---------- */
@@ -506,7 +506,12 @@ window.addEventListener("DOMContentLoaded", () => {
   const langMenu = document.getElementById("languageMenu");
   langBtn?.addEventListener("click", e => {
     e.stopPropagation();
-    langMenu?.classList.toggle("open");
+    const isOpen = langMenu?.classList.toggle("open");
+    langBtn.setAttribute("aria-expanded", String(Boolean(isOpen)));
+  });
+  document.addEventListener("click", () => {
+    langMenu?.classList.remove("open");
+    langBtn?.setAttribute("aria-expanded", "false");
   });
   applyLanguage(getLanguage());
 
