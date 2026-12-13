@@ -572,3 +572,11 @@ footer.site-footer {
   .nav-icon-link svg,.nav-icon-button svg,
   .nav-controls .site-auth-btn svg{width:17px;height:17px;}
 }
+
+/* Keep the preference popovers visible; only the destination strip scrolls. */
+@media(max-width:1100px){
+  .nav-controls{overflow:visible;min-width:0;}
+  .nav-page-icons{flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;}
+  .nav-page-icons .nav-icon-link{flex:0 0 34px;}
+  .nav-controls .theme-menu-btn{display:inline-flex!important;}
+}
